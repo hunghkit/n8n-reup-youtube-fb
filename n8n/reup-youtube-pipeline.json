@@ -1,0 +1,515 @@
+{
+  "name": "ReUp — YouTube → Drive + Facebook + Sheet",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ReUp pipeline\n\n**Biến môi trường (Settings → Variables):**\n- `REUP_API_URL` — ví dụ `https://your-domain.com` (không có dấu `/` cuối)\n- `REUP_API_KEY` — trùng `DOWNLOADER_API_KEY` trên Nest (để trống nếu API không bật key)\n- `FACEBOOK_PAGE_ID` — ID Page\n- `FACEBOOK_PAGE_ACCESS_TOKEN` — Page token có quyền upload video\n\n**Google:** gán credential OAuth2 cho Drive + Sheets.\n\n**Sheet:** dòng 1 phải là header đúng tên cột (xem node *Append to Google Sheet*).\n\n**Drive:** sửa node *Upload to Drive* — chọn folder đích.\n\n**YouTube job:** POST `/youtube/jobs` trả 202 + `taskId`/`statusUrl`. Node *Enrich Job Meta* (Code) poll `statusUrl` đến khi `completed` rồi mới tải file.\n\nSau import: gán Telegram credential, chỉnh folder/spreadsheet, bật workflow.",
+        "height": 520,
+        "width": 420,
+        "color": 5
+      },
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Hướng dẫn",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ]
+      },
+      "id": "a2000000-0000-4000-8000-000000000001",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        300
+      ],
+      "webhookId": "b2000000-0000-4000-8000-000000000001"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.first().json;\nconst inner =\n  input.message ??\n  input.edited_message ??\n  input.channel_post ??\n  (typeof input.text === \"string\" || typeof input.caption === \"string\" ? input : {});\n\nconst stripTrailing = (s) => {\n  let o = s.trim().replaceAll(String.fromCharCode(8203), \"\");\n  while (o.length && /[.,);>\\]}\\s]$/.test(o)) o = o.slice(0, -1);\n  return o;\n};\n\nconst textRaw =\n  (typeof inner.text === \"string\" && inner.text) ||\n  (typeof inner.caption === \"string\" && inner.caption) ||\n  (typeof input.text === \"string\" && input.text) ||\n  (typeof input.caption === \"string\" && input.caption) ||\n  \"\";\n\nconst text = stripTrailing(textRaw);\nconst chatId = inner.chat?.id ?? input.chat?.id ?? null;\n\nconst urls = text.match(/https?:\\/\\/[^\\s<>]+/g) ?? [];\nlet url = text\"\";\nfor (const u of urls) {\n  const t = stripTrailing(u);\n  try {\n    const h = new URL(t).hostname.replace(/^www\\./, \"\").toLowerCase();\n    if (h.includes(\"youtube\") || h === \"youtu.be\") {\n      url = t;\n      break;\n    }\n  } catch {\n    /* ignore */\n  }\n}\nif (!url) {\n  const m = text.match(/(?:https?:\\/\\/)?(?:www\\.)?youtube\\.com\\/watch\\?[^\\s<>]+/i);\n  if (m) {\n    const t = stripTrailing(m[0]);\n    try {\n      const h = new URL(t.startsWith(\"http\") ? t : \"https://\" + t).hostname.replace(/^www\\./, \"\").toLowerCase();\n      if (h.includes(\"youtube\")) url = t.startsWith(\"http\") ? t : \"https://\" + t;\n    } catch {\n      /* ignore */\n    }\n  }\n}\nif (!url) {\n  const m2 = text.match(/(?:https?:\\/\\/)?(?:www\\.)?youtu\\.be\\/[^\\s<>?]+/i);\n  if (m2) {\n    const t = stripTrailing(m2[0]);\n    try {\n      const h = new URL(t.startsWith(\"http\") ? t : \"https://\" + t).hostname.replace(/^www\\./, \"\").toLowerCase();\n      if (h === \"youtu.be\") url = t.startsWith(\"http\") ? t : \"https://\" + t;\n    } catch {\n      /* ignore */\n    }\n  }\n}\nif (!url) {\n  return [\n    {\n      json: {\n        skip: true,\n        reason: \"no_youtube_url\",\n        chatId,\n        text,\n      },\n    },\n  ];\n}\nreturn [{ json: { skip: false, url, chatId, text } }];"
+      },
+      "id": "a2000000-0000-4000-8000-000000000002",
+      "name": "Extract YouTube URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-skip-false",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a2000000-0000-4000-8000-000000000003",
+      "name": "Has YouTube URL",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.REUP_API_URL || 'http://localhost:3000') + '/youtube/jobs' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.REUP_API_KEY || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.url }) }}",
+        "options": {}
+      },
+      "id": "a2000000-0000-4000-8000-000000000004",
+      "name": "Create Download Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const apiKey = $env.REUP_API_KEY || '';\nconst create = $('Create Download Job').first().json;\nconst ext = $('Extract YouTube URL').first().json;\nconst headers = {};\nif (apiKey) headers['X-API-Key'] = apiKey;\n\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nawait sleep(2000);\n\nlet status;\nlet youtubeProcessPercent = null;\nfor (let i = 0; i < 1200; i++) {\n  status = await this.helpers.httpRequest({\n    method: 'GET',\n    url: create.statusUrl,\n    headers,\n    json: true,\n  });\n  if (typeof status.process?.percent === 'number') {\n    youtubeProcessPercent = status.process.percent;\n  }\n  if (status.process?.status === 'completed' && status.fileName) {\n    break;\n  }\n  if (status.process?.status === 'failed') {\n    throw new Error(status.process?.error || 'Download failed');\n  }\n  await sleep(3000);\n}\n\nif (!status?.fileName) {\n  throw new Error('Timeout waiting for YouTube download');\n}\n\nreturn [\n  {\n    json: {\n      youtubeUrl: ext.url,\n      chatId: ext.chatId,\n      jobId: create.jobId,\n      taskId: create.taskId,\n      fileUrl: create.fileUrl,\n      deleteUrl: create.deleteUrl,\n      fileName: status.fileName,\n      youtubeProcessPercent,\n    },\n  },\n];\n"
+      },
+      "id": "a2000000-0000-4000-8000-000000000005",
+      "name": "Enrich Job Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.fileUrl }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.REUP_API_KEY || '' }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "a2000000-0000-4000-8000-000000000006",
+      "name": "Download Video File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_DRIVE_FOLDER_ID",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "a2000000-0000-4000-8000-000000000007",
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph-video.facebook.com/v21.0/' + ($env.FACEBOOK_PAGE_ID || 'YOUR_PAGE_ID') + '/videos' }}",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formData",
+              "name": "access_token",
+              "value": "={{ $env.FACEBOOK_PAGE_ACCESS_TOKEN }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "source",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2000000-0000-4000-8000-000000000008",
+      "name": "Upload to Facebook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        200
+      ],
+      "continueOnFail": true,
+      "notesInFlow": true,
+      "notes": "Video lớn có thể cần Resumable Upload (Graph API). Token là Page access token."
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "l1",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "l2",
+              "name": "youtube_url",
+              "value": "={{ $('Enrich Job Meta').item.json.youtubeUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "l3",
+              "name": "drive_link",
+              "value": "={{ $('Upload to Drive').item.json.webViewLink }}",
+              "type": "string"
+            },
+            {
+              "id": "l4",
+              "name": "fb_video_id",
+              "value": "={{ $('Upload to Facebook').item.json.id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "l5",
+              "name": "job_id",
+              "value": "={{ $('Enrich Job Meta').item.json.jobId }}",
+              "type": "string"
+            },
+            {
+              "id": "l6",
+              "name": "filename",
+              "value": "={{ $('Enrich Job Meta').item.json.fileName }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2000000-0000-4000-8000-000000000009",
+      "name": "Prepare Log Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2160,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a2000000-0000-4000-8000-00000000000a",
+      "name": "Append to Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2400,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ $('Enrich Job Meta').item.json.deleteUrl }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.REUP_API_KEY || '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2000000-0000-4000-8000-00000000000b",
+      "name": "Cleanup Local File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Extract YouTube URL').item.json.chatId }}",
+        "text": "=✅ Xử lý xong.\\nYouTube: {{ $('Enrich Job Meta').item.json.youtubeUrl }}\\nDrive: {{ $('Upload to Drive').item.json.webViewLink }}\\nFacebook video id: {{ $('Upload to Facebook').item.json.id || '—' }}\\nĐã ghi Sheet + xóa file local trên server.",
+        "additionalFields": {}
+      },
+      "id": "a2000000-0000-4000-8000-00000000000c",
+      "name": "Telegram Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chatId }}",
+        "text": "=Không thấy link YouTube trong tin nhắn. Gửi lại link dạng https://www.youtube.com/watch?v=... hoặc youtu.be/...",
+        "additionalFields": {}
+      },
+      "id": "a2000000-0000-4000-8000-00000000000d",
+      "name": "Telegram — không có link",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        420
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract YouTube URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract YouTube URL": {
+      "main": [
+        [
+          {
+            "node": "Has YouTube URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has YouTube URL": {
+      "main": [
+        [
+          {
+            "node": "Create Download Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram — không có link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Download Job": {
+      "main": [
+        [
+          {
+            "node": "Enrich Job Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich Job Meta": {
+      "main": [
+        [
+          {
+            "node": "Download Video File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Video File": {
+      "main": [
+        [
+          {
+            "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Drive": {
+      "main": [
+        [
+          {
+            "node": "Upload to Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Facebook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log Row": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Google Sheet": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Local File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup Local File": {
+      "main": [
+        [
+          {
+            "node": "Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c3000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "00000000000000000000000000000000"
+  },
+  "tags": []
+}

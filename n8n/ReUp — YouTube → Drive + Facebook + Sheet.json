@@ -1,0 +1,842 @@
+{
+  "name": "ReUp — YouTube → Drive + Facebook + Sheet",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        6400,
+        2016
+      ],
+      "id": "773dd95e-f101-4a72-be6c-69f2281f4df6",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.fileUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "=abc"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "7279bd50-ee80-4765-892b-dd78192d3fd9",
+      "name": "Download Video File1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5792,
+        2000
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "=Không thấy link YouTube trong tin nhắn. Gửi lại link dạng https://www.youtube.com/watch?v=... hoặc youtu.be/...",
+        "additionalFields": {}
+      },
+      "id": "a2ab833c-3663-42e2-be15-e5788ca1c854",
+      "name": "Telegram — không có link1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5104,
+        2240
+      ],
+      "webhookId": "41a18ea3-9002-44a5-9af2-9814e12e143d",
+      "credentials": {
+        "telegramApi": {
+          "id": "QXhMRplIpsxSg48f",
+          "name": "Telegram Scan"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Extract YouTube URL1').item.json.chatId }}",
+        "text": "=✅ Xử lý xong.\\nYouTube: {{ $('Enrich Job Meta1').item.json.youtubeUrl }}\\nDrive: {{ $('Upload to Drive1').item.json.webViewLink }}\\nFacebook: https://facebook.com/{{ $('Publish FB — async poll').item.json.id }}\\n\\n--- Log YouTube (tải) ---\\n{{ ($('Publish FB — async poll').item.json.youtubeProcessLog || '').toString().slice(0, 2000) }}\\n\\n--- Log Facebook (upload) ---\\n{{ ($('Publish FB — async poll').item.json.publishLogTail || '').toString().slice(0, 2000) }}\\n\\nĐã ghi Sheet + xóa file local trên server.",
+        "additionalFields": {}
+      },
+      "id": "15ca4964-84a3-43ba-8b67-39fcd326ba73",
+      "name": "Telegram Reply1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        7392,
+        2016
+      ],
+      "webhookId": "a3ed1718-f911-4e59-9bf8-b242aaea9774",
+      "credentials": {
+        "telegramApi": {
+          "id": "ewsNh2YqAj2X3bC0",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ $('Enrich Job Meta1').item.json.deleteUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "=abc"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0dab32fe-26f4-45a8-9b49-70c471d36029",
+      "name": "Cleanup Local File1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7072,
+        2272
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1W0qWkAmDmFl76lBGIvf3VSb_3Y_3gGixtJqohq6Z7Qo",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "youtube_url",
+              "displayName": "youtube_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "drive_link",
+              "displayName": "drive_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "fb_video_id",
+              "displayName": "fb_video_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "job_id",
+              "displayName": "job_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "filename",
+              "displayName": "filename",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "8314c320-f70c-4551-b194-cf76babec6df",
+      "name": "Append to Google Sheet1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        6960,
+        1760
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "uNhCAvqhmnuk59PT",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "l1",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "l2",
+              "name": "youtube_url",
+              "value": "={{ $('Extract YouTube URL1').item.json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "l3",
+              "name": "drive_link",
+              "value": "={{ $json.webViewLink }}",
+              "type": "string"
+            },
+            {
+              "id": "l4",
+              "name": "fb_video_id",
+              "value": "=https://facebook.com/{{ $('Publish FB — async poll').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "l5",
+              "name": "job_id",
+              "value": "={{ $('Enrich Job Meta1').item.json.jobId }}",
+              "type": "string"
+            },
+            {
+              "id": "l6",
+              "name": "filename",
+              "value": "={{ $('Enrich Job Meta1').item.json.fileName }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "abb606a6-b14b-4faa-b418-c17657b0c069",
+      "name": "Prepare Log Row1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        6736,
+        1760
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $('Download Video File1').item.json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "value": "1hfR4sJnjGYFQfBix5oyUxlO3e-GX85vZ",
+          "mode": "id"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1Mw7Q3X2ykiNkinkmxavmH_eP1D0fA5eN",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "04ea4d17-8f6a-43d6-9db8-3bb56d28c795",
+      "name": "Upload to Drive1",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        6128,
+        2000
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "uVo6az7T8GoIaKJs",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiKey = 'abc';\nconst create = $('Create Download Job1').first().json;\nconst ext = $('Extract YouTube URL1').first().json;\nconst headers = {};\nif (apiKey) headers['X-API-Key'] = apiKey;\n\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n\nlet status;\nlet youtubeProcessLog = '';\nlet youtubeProcessPercent = null;\nfor (let i = 0; i < 3200; i++) {\n  status = await this.helpers.httpRequest({\n    method: 'GET',\n    url: create.statusUrl,\n    headers,\n    json: true,\n  });\n  const tail = status.process?.logTail;\n  if (Array.isArray(tail) && tail.length) {\n    youtubeProcessLog = tail.slice(-50).join('\\n');\n  }\n  if (typeof status.process?.percent === 'number') {\n    youtubeProcessPercent = status.process.percent;\n  }\n  if (status.process?.status === 'completed' && status.fileName) {\n    break;\n  }\n  if (status.process?.status === 'failed') {\n    throw new Error('YouTube download job failed');\n  }\n  await sleep(2000);\n}\n\nif (!status?.fileName) {\n  throw new Error('No file');\n}\n\nreturn [\n  {\n    json: {\n      success: true,\n      youtubeUrl: ext.url,\n      chatId: ext.chatId,\n      jobId: create.jobId,\n      taskId: create.taskId,\n      fileUrl: create.fileUrl,\n      deleteUrl: create.deleteUrl,\n      publishUrl: create.publishUrl,\n      publishStatusUrl: create.publishStatusUrl,\n      fileName: status.fileName,\n      youtubeProcessLog,\n      youtubeProcessPercent,\n    },\n  },\n];\n"
+      },
+      "id": "744fbdc0-0504-4fb4-acd7-3d78229326a3",
+      "name": "Enrich Job Meta1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5472,
+        2000
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://handle.ladybot.xyz/youtube/jobs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-API-Key",
+              "value": "=abc"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.url }) }}",
+        "options": {}
+      },
+      "id": "c66923d9-452b-41ce-b95d-7cf939a83360",
+      "name": "Create Download Job1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5104,
+        2000
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-skip-false",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00ae88d0-80ab-48a2-934f-0c59aa3ccd8b",
+      "name": "Has YouTube URL1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4848,
+        2128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst inner =\n  input.message ??\n  input.edited_message ??\n  input.channel_post ??\n  (typeof input.text === \"string\" || typeof input.caption === \"string\" ? input : {});\n\nconst stripTrailing = (s) => {\n  let o = s.trim().replaceAll(String.fromCharCode(8203), \"\");\n  while (o.length && /[.,);>\\]}\\s]$/.test(o)) o = o.slice(0, -1);\n  return o;\n};\n\nconst textRaw =\n  (typeof inner.text === \"string\" && inner.text) ||\n  (typeof inner.caption === \"string\" && inner.caption) ||\n  (typeof input.text === \"string\" && input.text) ||\n  (typeof input.caption === \"string\" && input.caption) ||\n  \"\";\n\nconst text = stripTrailing(textRaw);\nconst chatId = inner.chat?.id ?? input.chat?.id ?? null;\n\nlet url = text.includes(\"youtube\") ? text : '';\n\nif (!url) {\n  const m = text.match(/(?:https?:\\/\\/)?(?:www\\.)?youtube\\.com\\/watch\\?[^\\s<>]+/i);\n  if (m) {\n    const t = stripTrailing(m[0]);\n    try {\n      const h = new URL(t.startsWith(\"http\") ? t : \"https://\" + t).hostname.replace(/^www\\./, \"\").toLowerCase();\n      if (h.includes(\"youtube\")) url = t.startsWith(\"http\") ? t : \"https://\" + t;\n    } catch {\n      /* ignore */\n    }\n  }\n}\nif (!url) {\n  const m2 = text.match(/(?:https?:\\/\\/)?(?:www\\.)?youtu\\.be\\/[^\\s<>?]+/i);\n  if (m2) {\n    const t = stripTrailing(m2[0]);\n    try {\n      const h = new URL(t.startsWith(\"http\") ? t : \"https://\" + t).hostname.replace(/^www\\./, \"\").toLowerCase();\n      if (h === \"youtu.be\") url = t.startsWith(\"http\") ? t : \"https://\" + t;\n    } catch {\n      /* ignore */\n    }\n  }\n}\nif (!url) {\n  return [\n    {\n      json: {\n        skip: true,\n        reason: \"no_youtube_url\",\n        chatId,\n        text,\n      },\n    },\n  ];\n}\nreturn [{ json: { skip: false, url, chatId, text } }];"
+      },
+      "id": "a703bac1-3ada-4076-91f8-0285c03818cd",
+      "name": "Extract YouTube URL1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4608,
+        2128
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "f9e56b2e-3b35-4012-8af6-2b1545fd8b4b",
+      "name": "Telegram Trigger1",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        4304,
+        2128
+      ],
+      "webhookId": "b2000000-0000-4000-8000-000000000001",
+      "credentials": {
+        "telegramApi": {
+          "id": "ewsNh2YqAj2X3bC0",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## ReUp pipeline\n\n**Biến môi trường (Settings → Variables):**\n- `REUP_API_URL` — ví dụ `https://your-domain.com` (không có dấu `/` cuối)\n- `REUP_API_KEY` — trùng `DOWNLOADER_API_KEY` trên Nest (để trống nếu API không bật key)\n- `FACEBOOK_PAGE_ID` — ID Page\n- `FACEBOOK_PAGE_ACCESS_TOKEN` — Page token có quyền upload video\n\n**Google:** gán credential OAuth2 cho Drive + Sheets.\n\n**Sheet:** dòng 1 phải là header đúng tên cột (xem node *Append to Google Sheet*).\n\n**Drive:** sửa node *Upload to Drive* — chọn folder đích.\n\n**YouTube job:** POST `/youtube/jobs` trả 202 + `statusUrl`/`publishStatusUrl`. *Enrich Job Meta* poll `statusUrl` mỗi ~2s đến `completed`, lưu `youtubeProcessLog` (`process.logTail`) và `youtubeProcessPercent` (`process.percent`).\n\n**Facebook (không timeout n8n):** node *Publish FB — async poll* gọi POST `/publish` với `{ \"asyncPublish\": true }` (202), rồi poll `GET .../publish/status` mỗi 5s đến `phase=completed|failed`. Telegram hiển thị log tải + log upload.\n\n### Lỗi + Telegram + xóa file server\n- **Settings → Error workflow:** chọn **chính workflow này** (sau import nếu ID đổi, cập nhật lại). Khi bất kỳ node nào throw, n8n chạy nhánh *Error Trigger* → đọc `deleteUrl` / `chatId` từ execution → gọi DELETE server (tránh file trùng) → gửi *Telegram — Pipeline lỗi*.\n- Nhánh *Telegram — Lỗi Facebook* báo khi không có video id sau poll.\n\nSau import: gán Telegram credential, chỉnh folder/spreadsheet, bật workflow.",
+        "height": 520,
+        "width": 420,
+        "color": 5
+      },
+      "id": "1e609ec6-6cc6-4c34-bbdc-cc2c604fb06d",
+      "name": "Hướng dẫn1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3792,
+        1888
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "if-cleanup-then-success-tg",
+              "leftValue": "={{ $('Publish FB — async poll').item.json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a5d5599a-49ef-4763-abd3-179b2e42e9ca",
+      "name": "Gửi Telegram thành công?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7232,
+        2272
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Enrich Job Meta1').item.json.chatId }}",
+        "text": "=Drive đã upload nhưng Facebook thất bại — không ghi Sheet.\\nDrive: {{ $('Upload to Drive1').item.json.webViewLink }}\\nĐã xóa file trên server (nếu có deleteUrl). Kiểm tra token Page / quyền video.",
+        "additionalFields": {}
+      },
+      "id": "7dd49e08-fe08-4e40-986e-3e6bb69fcad4",
+      "name": "Telegram — Drive OK, FB fail",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        6768,
+        2272
+      ],
+      "webhookId": "a1000000-0000-4000-8000-00000000001c",
+      "credentials": {
+        "telegramApi": {
+          "id": "ewsNh2YqAj2X3bC0",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "if-fb-id-for-sheet",
+              "leftValue": "={{ $('Publish FB — async poll').item.json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a2f23400-b6af-42c2-85b5-88b3572f32d2",
+      "name": "Có FB video → ghi Sheet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6576,
+        2016
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const del = $('Enrich Job Meta1').first().json.deleteUrl;\nconst key = 'abc';\nif (!del) {\n  return [{ json: { skipped: true } }];\n}\ntry {\n  await this.helpers.httpRequest({\n    method: 'DELETE',\n    url: del,\n    headers: { 'X-API-Key': key },\n    json: false,\n    timeout: 120000,\n  });\n} catch (e) {\n  /* vẫn tiếp tục merge */\n}\nreturn [{ json: { fbUploadFailed: true, id: '' } }];\n"
+      },
+      "id": "9ec95486-c246-4ddc-b67d-08f9c355aff1",
+      "name": "FB fail — DELETE server file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6848,
+        2496
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Enrich Job Meta1').item.json.chatId }}",
+        "text": "=Facebook upload lỗi (không có video id).\\nYouTube: {{ $('Enrich Job Meta1').item.json.youtubeUrl }}\\nPhản hồi: {{ JSON.stringify($('Publish FB — async poll').item.json) }}\\nĐang gọi xóa file trên server (nếu có) rồi cleanup.",
+        "additionalFields": {}
+      },
+      "id": "e443bc0b-2ea4-4ad0-8f4d-950c4332a3eb",
+      "name": "Telegram — Lỗi Facebook",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        6576,
+        2496
+      ],
+      "webhookId": "a1000000-0000-4000-8000-00000000001b",
+      "credentials": {
+        "telegramApi": {
+          "id": "ewsNh2YqAj2X3bC0",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b8f51c13-bc7a-488b-a6ea-3c9ee10ba98c",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        6128,
+        2480
+      ],
+      "id": "40229653-60c8-400a-ad61-a5d0a3583189",
+      "name": "Facebook OK?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiKey = 'abc';\nconst create = $('Create Download Job1').first().json;\nconst enrich = $input.first().json;\nconst baseHeaders = {};\nif (apiKey) baseHeaders['X-API-Key'] = apiKey;\n\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n\nconst accept = await this.helpers.httpRequest({\n  method: 'POST',\n  url: create.publishUrl,\n  headers: { ...baseHeaders, 'Content-Type': 'application/json' },\n  body: { asyncPublish: true },\n  json: true,\n});\n\nconst pollUrl = accept.publishStatusUrl || create.publishStatusUrl;\nif (!pollUrl) {\n  throw new Error('Thiếu publishStatusUrl — cần API ReUp mới (GET /youtube/jobs/:id/publish/status)');\n}\n\ntry {\n  for (let i = 0; i < 720; i++) {\n    const st = await this.helpers.httpRequest({\n      method: 'GET',\n      url: pollUrl,\n      headers: baseHeaders,\n      json: true,\n    });\n    if (st.phase === 'completed' && st.facebookVideoId) {\n      const publishLogTail = (st.logTail || []).slice(-40).join('\\n');\n      return [\n        {\n          json: {\n            id: st.facebookVideoId,\n            facebookVideoId: st.facebookVideoId,\n            publishLogTail,\n            youtubeProcessLog: enrich.youtubeProcessLog || '',\n            youtubeProcessPercent: enrich.youtubeProcessPercent ?? null,\n          },\n        },\n      ];\n    }\n    if (st.phase === 'failed') {\n      throw new Error(st.error || 'Facebook publish failed');\n    }\n    await sleep(5000);\n  }\n  throw new Error('Timeout chờ Facebook publish (>1h)');\n} catch (e) {\n  return [\n    {\n      error: e.toString()\n    },\n  ];\n}\n"
+      },
+      "id": "ab57cdb8-bd86-4b56-b924-50017a6a5553",
+      "name": "Publish FB — async poll",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5792,
+        2480
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Download Video File1": {
+      "main": [
+        [
+          {
+            "node": "Upload to Drive1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Có FB video → ghi Sheet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup Local File1": {
+      "main": [
+        [
+          {
+            "node": "Gửi Telegram thành công?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Google Sheet1": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Local File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log Row1": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Drive1": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich Job Meta1": {
+      "main": [
+        [
+          {
+            "node": "Download Video File1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Publish FB — async poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Download Job1": {
+      "main": [
+        [
+          {
+            "node": "Enrich Job Meta1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has YouTube URL1": {
+      "main": [
+        [
+          {
+            "node": "Create Download Job1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram — không có link1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract YouTube URL1": {
+      "main": [
+        [
+          {
+            "node": "Has YouTube URL1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Extract YouTube URL1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gửi Telegram thành công?": {
+      "main": [
+        [
+          {
+            "node": "Telegram Reply1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram — Drive OK, FB fail": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Local File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Có FB video → ghi Sheet?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Row1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram — Drive OK, FB fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB fail — DELETE server file": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Telegram — Lỗi Facebook": {
+      "main": [
+        [
+          {
+            "node": "FB fail — DELETE server file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook OK?": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ],
+        [
+          {
+            "node": "Telegram — Lỗi Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish FB — async poll": {
+      "main": [
+        [
+          {
+            "node": "Facebook OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "72fe3d45-1bcb-4600-88f9-17eab68a60e2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "10bd339e42a7fb15617b4c407909d71fc4c603c43c8d1a9ef07a4a5bb93f7853"
+  },
+  "id": "l1WDW7Ezkmy9OwJ4",
+  "tags": []
+}

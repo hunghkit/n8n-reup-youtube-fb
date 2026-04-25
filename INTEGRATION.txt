@@ -1,0 +1,163 @@
+ReUp: n8n + NestJS (YouTube -> Google Drive + Facebook + Google Sheet)
+=======================================================================
+
+Import workflow n8n (JSON): n8n/reup-youtube-pipeline.json
+  Trong n8n: Workflows → menu (⋯) hoặc "+" → Import from File → chọn file JSON trên.
+
+Google Sheet (autoMap): hàng 1 (header) phải đúng tên cột sau:
+  timestamp | youtube_url | drive_link | fb_video_id | job_id | filename
+
+File mẫu import (CSV/TSV + hướng dẫn): samples/google-sheets/
+  - reup-log-header-only.csv  — chỉ dòng tiêu đề cột
+  - reup-log-template.csv     — tiêu đề + 2 dòng ví dụ
+  - reup-log-template.tsv     — bản TSV
+  - import-huong-dan.txt      — cách import vào Google Sheets
+
+1) Prerequisites
+----------------
+- Node 20+ for reup-api
+- **YouTube download** gọi trực tiếp binary **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** qua Node `child_process.spawn` / `execFile` (lệnh `yt-dlp` trên `PATH`, hoặc đường dẫn đầy đủ qua `YT_DLP_PATH` trong `.env`). Cần **ffmpeg** để merge DASH/HLS; **ffprobe** nếu bật kiểm tra âm thanh sau tải.
+- Tuỳ chọn trong `reup-api/.env`: `YT_DLP_PATH`, `YT_DLP_FORMAT`, `YT_DLP_OUTPUT_TEMPLATE`, `YT_DLP_COOKIEFILE`, `YT_DLP_COOKIES_FROM_BROWSER`, `YT_DLP_FFMPEG_LOCATION`, `YT_DLP_FFPROBE_PATH`, `YT_DLP_SKIP_AUDIO_STREAM_CHECK` — xem `reup-api/.env.example`.
+- n8n (cloud or self-hosted) reachable from Telegram and able to call your API
+- Google Cloud: OAuth for Drive + Sheets (n8n credentials)
+- Facebook: Page access token with pages_manage_posts + pages_read_engagement + video upload
+- Telegram Bot token (n8n Telegram Trigger)
+
+Legal: only process content you own or have rights to. YouTube downloading may violate YouTube Terms of Service.
+
+Troubleshooting (yt-dlp)
+--------------------------------------------------------------------------------
+- **yt-dlp không chạy / ENOENT:** cài yt-dlp trên server (apt / pipx / binary GitHub) hoặc đặt `YT_DLP_PATH` trỏ tới file thực thi có quyền chạy.
+- **“The following content is not available on this app / Watch on the latest version of YouTube”:** YouTube từ chối client InnerTube mà yt-dlp dùng. API mặc định gửi `--extractor-args youtube:player_client=web,ios,mweb` (đổi bằng `YT_DLP_EXTRACTOR_ARGS` trong `.env`). Cập nhật yt-dlp (`yt-dlp -U`), thử client khác (`tv_embedded`, `ios` trước `web`, …), hoặc bật cookie nếu video cần đăng nhập — xem `reup-api/.env.example` và https://github.com/yt-dlp/yt-dlp/wiki/Extractors#youtube .
+- **403 / “Sign in to confirm you’re not a bot”:** trong `reup-api/.env` đặt `YT_DLP_COOKIES_FROM_BROWSER` (vd. `chrome`, `firefox`, … — trùng với `yt-dlp --cookies-from-browser`) và/hoặc `YT_DLP_COOKIEFILE` trỏ tới file cookie Netscape đã export. Đọc: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp và https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies — API sẽ ghép thêm gợi ý này vào `error` / `logTail` khi yt-dlp báo chặn bot.
+- **“Requested format is not available” / lỗi ngay lúc bắt đầu tải:** API thử chuỗi `-f` mặc định `bv*+ba/b` rồi nhiều fallback (bestvideo*+bestaudio, mp4+m4a, best, worst, …). Trên **Ubuntu + yt-dlp mới** (vd. 2026.x): nếu `yt-dlp --list-formats URL` **vẫn thấy format** nhưng tải vẫn báo lỗi — thử trong `.env` **`YT_DLP_FORMAT_SORT=+hasvid,+hasaud,res,br`** hoặc **`YT_DLP_EXTRACTOR_ARGS=none`**, đồng bộ **cookie** với máy Mac, cập nhật **nightly** nếu cần. Nếu list-formats **trống** thì là chặn client / đăng nhập (cookie / extractor), không phải chuỗi `-f`.
+- **Mac chạy được, Ubuntu VPS lỗi format / merge:** Nếu **yt-dlp đã cùng version** Mac và VPS (xác nhận qua `logTail` / `yt-dlp --version`), bỏ qua bước “đồng bộ bản” — tập trung: **(1) Cookie** — Mac thường có session trình duyệt, VPS headless không; dùng cùng **`YT_DLP_COOKIEFILE`** như Mac hoặc export cookie lên server. **(2) merge trên Linux** — để API mặc định **`merge_output_format=mkv`** (đừng ép `mp4` trên VPS nếu ffmpeg `apt` thiếu encoder mux vp9/opus). **(3) `YT_DLP_EXTRACTOR_ARGS`** — thử `none` hoặc chuỗi client khác nếu Mac/VPS khác hành vi. **(4) `YT_DLP_FFMPEG_LOCATION`** — trỏ ffmpeg/ffprobe đúng trên VPS. Nếu version Mac/VPS **chưa** khớp: cập nhật VPS (`yt-dlp -U`) rồi so lại dòng version trong `logTail`.
+- **Merge lỗi / không ra file:** cài **ffmpeg**, hoặc set `YT_DLP_FFMPEG_LOCATION`. Xem `logTail` dòng `[reup-api] platform=… merge_output_format=…`.
+- **404 / video private:** URL không xem được công khai; thử link khác.
+- **Không có tiếng sau tải:** bật **ffprobe** (mặc định). Cài ffmpeg/ffprobe trên PATH hoặc `YT_DLP_FFPROBE_PATH` / `YT_DLP_FFMPEG_LOCATION`. Tắt kiểm tra: `YT_DLP_SKIP_AUDIO_STREAM_CHECK=1`.
+
+2) Run API
+----------
+cd reup-api
+cp .env.example .env
+# set DOWNLOADER_API_KEY for production
+npm run start:dev
+
+Health: GET http://localhost:3000/health
+Public URL (tunnel): GET http://localhost:3000/tunnel/public-url
+
+Cloudflare tunnel & URL cố định
+-------------------------------
+- File state mặc định: STORAGE_DIR/cloudflare-tunnel.json (hoặc TUNNEL_STATE_FILE).
+- Muốn **không đổi URL mỗi lần restart app**: dùng TUNNEL_MODE=static hoặc named.
+  * static: chỉ đọc/ghi publicUrl trên disk; bạn tự chạy tunnel (hoặc dùng hostname cố định từ Cloudflare Zero Trust). Lần đầu có thể set PUBLIC_BASE_URL rồi start — app sẽ ghi vào cloudflare-tunnel.json.
+  * named: cloudflared chạy với CLOUDFLARED_CONFIG; publicUrl lấy từ file đã có hoặc PUBLIC_BASE_URL (ghi file lần đầu).
+  * quick: trycloudflare — mỗi lần process cloudflared mới thường là subdomain mới; file vẫn được cập nhật để tham chiếu.
+- cloudflared (quick / named) chỉ start **sau khi** Nest bind xong port; quick tunnel trỏ tới đúng `listenPort` thực tế (GET /tunnel/public-url có field listenPort).
+
+Troubleshooting (Cloudflare: "unable to resolve it" / trycloudflare.com error page)
+---------------------------------------------------------------------------------
+- Quick tunnel hostname chỉ sống khi process `cloudflared` (do Nest spawn) **đang chạy**. Tắt máy, sleep laptop, crash, hoặc restart app → hostname cũ (vd. soul-….trycloudflare.com) **hết route** → Cloudflare báo không resolve được tunnel.
+- Cách xử lý: bật lại `reup-api`, gọi **GET /tunnel/public-url** lấy `publicUrl` mới; cập nhật n8n / bookmark / Sheet.
+- Cần URL **không đổi** giữa các lần restart: dùng **TUNNEL_MODE=named** (hostname Cloudflare) hoặc **static** + tunnel tự quản (xem mục Cloudflare tunnel & URL cố định phía trên).
+
+Troubleshooting (browser / n8n: "Server IP address could not be found", DNS error)
+---------------------------------------------------------------------------------
+- trycloudflare hostname **chỉ sống khi** cloudflared + API đang chạy; restart là URL mới → link cũ trong Sheet/n8n sẽ hỏng. Lấy URL mới: GET /tunnel/public-url (field publicUrl).
+- Với **TUNNEL_MODE=quick**: đừng để **PUBLIC_BASE_URL** là `http://127.0.0.1` / `localhost` nếu n8n chạy **cloud** — `fileUrl` sẽ trỏ nhầm vào máy n8n. Để trống PUBLIC_BASE_URL hoặc gọi API qua URL trycloudflare (Host header đúng); app cũng chờ URL tunnel sau khi start (TUNNEL_QUICK_URL_WAIT_MS).
+- Đừng để PUBLIC_BASE_URL=http://localhost:... nếu n8n/cloud chạy **ngoài** máy bạn (localhost là máy n8n, không phải API). Gọi POST qua tunnel/public URL để fileUrl trùng origin, hoặc set PUBLIC_BASE_URL = đúng URL công khai.
+- Trong .env không dùng ${PORT} (Nest/dotenv thường **không** thay thế); dùng port số hoặc để app tự expand — code đã hỗ trợ ${PORT} trong PUBLIC_BASE_URL khi đọc config.
+
+3) API flow for n8n
+-------------------
+A) POST {PUBLIC_BASE_URL}/youtube/jobs
+   Luôn HTTP 202 Accepted — không block; download chạy nền.
+   Headers: Content-Type: application/json
+            X-API-Key: <same as DOWNLOADER_API_KEY>   (omit if env empty)
+   Body: { "url": "https://www.youtube.com/watch?v=..." }
+
+   Response JSON:
+   - taskId (same as jobId)
+   - jobId
+   - statusUrl — GET định kỳ để đọc process + fileName khi xong
+   - fileUrl, deleteUrl — dùng sau khi status completed
+
+A2) GET .../youtube/jobs/{taskId}/status   (taskId từ bước A)
+   Headers: X-API-Key (if configured)
+   Response JSON: taskId, jobId, process { status, phase, percent, logTail, error? }
+   Khi process.status === "completed": thêm field fileName (nếu sẵn sàng).
+   Poll vài giây/lần cho đến khi completed hoặc failed.
+
+B) GET fileUrl   (dùng taskId trong path giống bước A)
+   Headers: X-API-Key (if configured)
+   Response: raw video bytes (use as binary in n8n)
+   Nếu job chưa xong: HTTP 409 Conflict — poll statusUrl trước.
+
+C) DELETE deleteUrl
+   Headers: X-API-Key (if configured)
+   Removes local folder on server (frees disk)
+
+4) n8n workflow (recommended node order)
+-----------------------------------------
+Pattern: Webhook/Telegram -> validate YouTube -> HTTP create job (202) -> poll statusUrl until completed -> HTTP get file (binary) -> uploads -> Sheet -> HTTP delete cleanup.
+
+Node 1: Telegram Trigger (or Webhook if you prefer)
+  - Receives message text.
+
+Node 2: Code (Run Once for All Items) - extract first YouTube URL from text
+---------------------------------------------------------------------------
+const text = $input.first().json.message?.text ?? $input.first().json.text ?? '';
+const m = text.match(/https?:\/\/[^\s]+/g) ?? [];
+let url = '';
+for (const u of m) {
+  try {
+    const h = new URL(u).hostname.replace(/^www\./,'').toLowerCase();
+    if (h.includes('youtube') || h === 'youtu.be') { url = u; break; }
+  } catch {}
+}
+if (!url) return [{ json: { skip: true, reason: 'no_youtube_url' } }];
+return [{ json: { url, skip: false } }];
+
+Node 3: IF  skip === false
+
+Node 4: HTTP Request - POST {{$env.REUP_API}}/youtube/jobs
+  Authentication: Header Auth X-API-Key if you use DOWNLOADER_API_KEY
+  Body JSON: { "url": "={{$json.url}}" }
+  Response 202: taskId, jobId, statusUrl, fileUrl, deleteUrl (không có fileName — poll statusUrl).
+
+Node 4b: Loop hoặc Code — GET statusUrl mỗi vài giây đến khi process.status === "completed" và có fileName; hoặc dùng workflow mẫu JSON (node *Enrich Job Meta* đã poll sẵn).
+
+Node 5: HTTP Request - GET ={{$json.fileUrl}}
+  Response Format: File
+  Download: true  (so n8n keeps binary data)
+
+Node 6: Google Drive - Upload file from previous binary
+
+Node 7: Facebook - depends on your n8n version:
+  Option A) Facebook node "Upload Video" with binary from Node 5 (if supported)
+  Option B) HTTP Request multipart to Graph resumable upload:
+    See Meta docs "Publishing" /videos for Page.
+    Often easier: upload smaller test clips first; large files need resumable upload.
+
+Node 8: Google Sheets - Append row including:
+  - timestamp
+  - original YouTube url
+  - Drive file link (from Node 6 output)
+  - Facebook post/video id or permalink (from Node 7)
+  - jobId, fileName
+
+Node 9: HTTP Request - DELETE ={{$json.deleteUrl}}
+  Use deleteUrl from Node 4 (pass via Merge or Set node storing job meta)
+  Important: only after Node 6 and 7 succeed (connect on success branch).
+
+Node 10 (optional): Telegram reply "Done" with links.
+
+5) Error handling
+-----------------
+- Add Error Trigger workflow to notify Telegram on failure.
+- If DELETE never runs, files remain under STORAGE_DIR; clean manually or add cron on server.
+
+6) n8n tips
+-----------
+- Webhook payloads use $json.body.* ; Telegram node usually exposes message at top level - adjust Code if your node shape differs.
+- Store deleteUrl and jobId in a Set node after POST so the DELETE step still has them after Drive/Facebook nodes.

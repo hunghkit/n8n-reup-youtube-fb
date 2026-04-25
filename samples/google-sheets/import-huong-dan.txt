@@ -1,0 +1,30 @@
+Mẫu Google Sheet cho workflow ReUp (n8n node "Append to Google Sheet" — autoMapInputData)
+========================================================================================
+
+Cột hàng 1 (header) phải đúng thứ tự và tên sau (không thêm khoảng trắng đầu/cuối):
+
+  timestamp | youtube_url | drive_link | fb_video_id | job_id | filename
+
+File kèm theo thư mục này:
+  - reup-log-header-only.csv     → chỉ header (tạo sheet trống đúng cột)
+  - reup-log-template.csv         → header + 2 dòng ví dụ (xóa dòng mẫu sau khi import nếu muốn)
+  - reup-log-template.tsv         → bản TSV (dán vào Sheet nếu thích)
+
+Cách tạo Google Sheet từ CSV
+----------------------------
+1. Mở https://sheets.google.com → Blank.
+2. File → Import → Upload → chọn reup-log-template.csv (hoặc header-only).
+3. "Import location": "Replace spreadsheet" hoặc "Insert new sheet(s)" tùy ý.
+4. Separator: Comma.
+5. Sau khi import: kiểm tra dòng 1 đúng 6 tên cột ở trên.
+6. Copy Spreadsheet ID từ URL (giữa /d/ và /edit) dán vào node n8n "Append to Google Sheet".
+
+Cách dán TSV
+------------
+1. Mở reup-log-template.tsv bằng editor, copy toàn bộ.
+2. Trong Google Sheet ô A1: Paste (dữ liệu tách cột bằng tab).
+
+Ghi chú
+-------
+- Dòng mẫu chỉ để minh họa; có thể xóa từ hàng 2 trở đi trước khi chạy workflow thật.
+- fb_video_id có thể để trống nếu Facebook upload lỗi (workflow đặt continueOnFail cho Facebook).
